@@ -118,8 +118,17 @@ def main(argv: list[str] | None = None) -> None:
     )
 
     if args.resume:
-        # When resuming, Ultralytics expects only the 'resume' flag
-        model.train(resume=True)
+        # When resuming, load the last checkpoint rather than the base weights
+        last_ckpt = Path(project) / name / "weights" / "last.pt"
+        if not last_ckpt.exists():
+            print(
+                f"ERROR: No checkpoint found at '{last_ckpt}'. "
+                "Cannot resume training.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        resume_model = YOLO(str(last_ckpt))
+        resume_model.train(resume=True)
     else:
         results = model.train(**train_kwargs)
         print("\nTraining complete.")
@@ -128,7 +137,7 @@ def main(argv: list[str] | None = None) -> None:
     # Quick validation pass
     print("\nRunning validation …")
     val_results = model.val(data=data_yaml, imgsz=imgsz, batch=batch, device=device)
-    print(f"Validation mAP50-95: {val_results.box.map:.4f}")
+    print(f"Validation mAP50-95 (mask): {val_results.seg.map:.4f}")
 
 
 if __name__ == "__main__":

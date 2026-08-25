@@ -162,12 +162,21 @@ def main(argv: list[str] | None = None) -> None:
     last_capture_time = 0.0
     flash_until = 0.0  # timestamp until which to show capture flash
 
+    consecutive_failures = 0
+    max_failures = 10
+
     try:
         while True:
             ret, frame = cap.read()
             if not ret:
-                print("WARNING: Failed to grab frame.")
+                consecutive_failures += 1
+                if consecutive_failures >= max_failures:
+                    print(
+                        f"ERROR: Camera failed {max_failures} consecutive times. Stopping."
+                    )
+                    break
                 continue
+            consecutive_failures = 0
 
             display = frame.copy()
 

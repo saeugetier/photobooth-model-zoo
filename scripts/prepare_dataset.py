@@ -300,10 +300,21 @@ def _convert_split(
         for ann in wb_ann["annotations"]:
             wb_by_img.setdefault(ann["image_id"], []).append(ann)
 
-    out_img_dir = out_dir / "images" / split
-    out_seg_dir = out_dir / "labels_seg" / split
-    out_gest_dir = out_dir / "labels_gesture" / split
-    for d in (out_img_dir, out_seg_dir, out_gest_dir):
+    # Ultralytics resolves label paths by replacing the "images" component in the
+    # image path with "labels".  We therefore write segmentation and gesture labels
+    # into separate dataset roots (seg/ and gesture/) so that each dataset YAML
+    # can point to its own images/ and the matching labels/ directory.
+    seg_root = out_dir / "seg"
+    gest_root = out_dir / "gesture"
+
+    out_img_dir = out_dir / "images" / split          # shared image symlink dir
+    out_seg_img_dir = seg_root / "images" / split
+    out_seg_dir = seg_root / "labels" / split
+    out_gest_img_dir = gest_root / "images" / split
+    out_gest_dir = gest_root / "labels" / split
+
+    for d in (out_img_dir, out_seg_img_dir, out_seg_dir,
+              out_gest_img_dir, out_gest_dir):
         d.mkdir(parents=True, exist_ok=True)
 
     image_ids = set(seg_by_img.keys()) | set(wb_by_img.keys())
@@ -323,9 +334,13 @@ def _convert_split(
             continue
 
         stem = Path(file_name).stem
-        dst_img = out_img_dir / Path(file_name).name
-        if not dst_img.exists():
-            shutil.copy2(src_path, dst_img)
+        img_basename = Path(file_name).name
+
+        # Copy image into both task-specific image directories
+        for img_dir in (out_seg_img_dir, out_gest_img_dir):
+            dst = img_dir / img_basename
+            if not dst.exists():
+                shutil.copy2(src_path, dst)
 
         # ── Segmentation labels ───────────────────────────────────────────
         seg_lines: list[str] = []
@@ -398,8 +413,11 @@ def _convert_split(
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _write_dataset_yamls(out_dir: Path) -> None:
+    seg_root = (out_dir / "seg").resolve()
+    gest_root = (out_dir / "gesture").resolve()
+
     seg_yaml = {
-        "path": str(out_dir.resolve()),
+        "path": str(seg_root),
         "train": "images/train",
         "val": "images/val",
         "nc": 1,
@@ -409,7 +427,7 @@ def _write_dataset_yamls(out_dir: Path) -> None:
         yaml.dump(seg_yaml, f, default_flow_style=False)
 
     gest_yaml = {
-        "path": str(out_dir.resolve()),
+        "path": str(gest_root),
         "train": "images/train",
         "val": "images/val",
         "nc": 2,

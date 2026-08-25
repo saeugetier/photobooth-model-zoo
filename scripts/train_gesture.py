@@ -117,7 +117,16 @@ def main(argv: list[str] | None = None) -> None:
     )
 
     if args.resume:
-        model.train(resume=True)
+        last_ckpt = Path(project) / name / "weights" / "last.pt"
+        if not last_ckpt.exists():
+            print(
+                f"ERROR: No checkpoint found at '{last_ckpt}'. "
+                "Cannot resume training.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        resume_model = YOLO(str(last_ckpt))
+        resume_model.train(resume=True)
     else:
         results = model.train(**train_kwargs)
         print("\nTraining complete.")
@@ -125,7 +134,7 @@ def main(argv: list[str] | None = None) -> None:
 
     print("\nRunning validation …")
     val_results = model.val(data=data_yaml, imgsz=imgsz, batch=batch, device=device)
-    print(f"Validation mAP50-95: {val_results.box.map:.4f}")
+    print(f"Validation mAP50-95: {val_results.pose.map:.4f}")
 
 
 if __name__ == "__main__":
