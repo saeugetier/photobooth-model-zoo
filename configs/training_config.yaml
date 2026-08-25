@@ -1,0 +1,58 @@
+# ─────────────────────────────────────────────
+# Training configuration for YOLO photobooth model
+# ─────────────────────────────────────────────
+
+# ----- Data -----
+data_dir: ./data/coco_merged          # root directory for the prepared dataset
+coco_dir: ./data/coco                 # raw COCO download directory
+coco_wholebody_dir: ./data/wholebody  # raw COCO-WholeBody annotation directory
+
+# Which annotation sources to use: "coco2017", "wholebody", or "both"
+annotation_source: both
+
+# ----- Image -----
+imgsz: 640                            # input image size (pixels)
+
+# ----- Training (shared) -----
+epochs: 100
+batch: 8          # reduce to 4–6 for GPUs with ≤6 GB VRAM
+workers: 8
+device: ""        # "" = auto-detect (GPU if available, else CPU)
+patience: 50      # early-stopping patience (0 = disabled)
+seed: 42
+
+# ----- Segmentation model -----
+seg_model_weights: yolov8n-seg.pt     # base weights; use a local path to resume
+seg_project: runs/segment
+seg_name: foreground
+seg_classes: 1                        # always 1 – we merge everything into "foreground"
+
+# Source COCO category IDs that are merged into the single foreground class.
+# COCO 2017 IDs:  1=person, 27=tie, 47=cup  (glasses/mug mapped to cup)
+# sunglasses / eyeglasses are not a standard COCO category; "cup" is the
+# closest proxy for "mug" in COCO.
+foreground_coco_ids: [1, 27, 47]
+
+# ----- Gesture / pose model -----
+gesture_model_weights: yolov8n-pose.pt
+gesture_project: runs/gesture
+gesture_name: open_hand
+
+# Thresholds for the "open raised hand" heuristic (normalised coordinates)
+# A hand is considered RAISED when the wrist is above (smaller y) the shoulder
+# by at least this fraction of the image height.
+raise_threshold: 0.05
+
+# A finger is considered EXTENDED when the tip keypoint is above the PIP joint
+# by at least this fraction of the image height.
+extension_threshold: 0.02
+
+# Minimum number of extended fingers required to classify a hand as "open".
+min_extended_fingers: 4
+
+# ----- Inference -----
+seg_weights: runs/segment/foreground/weights/best.pt
+gesture_weights: runs/gesture/open_hand/weights/best.pt
+conf_seg: 0.5     # segmentation confidence threshold
+conf_gest: 0.6    # gesture detection confidence threshold
+camera_index: 0   # OpenCV camera index
