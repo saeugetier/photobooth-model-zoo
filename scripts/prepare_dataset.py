@@ -53,8 +53,8 @@ COCO_URLS = {
 }
 
 WHOLEBODY_URLS = {
-    "train": "https://github.com/jin-s13/COCO-WholeBody/releases/download/v1.0/coco_wholebody_train_v1.0.json",
-    "val": "https://github.com/jin-s13/COCO-WholeBody/releases/download/v1.0/coco_wholebody_val_v1.0.json",
+    "train": "https://huggingface.co/hngan/cocowholebody/resolve/main/coco_wholebody_train_v1.0.json?download=true",
+    "val": "https://drive.usercontent.google.com/download?id=1N6VgwKnj8DeyGXCvp1eYgNbRmw6jdfrb&export=download&authuser=0&confirm=t&uuid=424e5f3c-34ac-4edf-a729-4fd8c0743194&at=AFYLz4MNAZdJgDXhL1h705inZUzn%3A1787726818311",
 }
 
 # COCO category IDs that are merged into the single foreground class.
