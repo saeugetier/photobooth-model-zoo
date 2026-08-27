@@ -33,7 +33,17 @@ seg_classes: 1                        # always 1 – we merge everything into "f
 # closest proxy for "mug" in COCO.
 foreground_coco_ids: [1, 27, 47]
 
-# ----- Gesture / pose model -----
+# ----- Combined single-model (segmentation + gesture) -----
+# This is the primary model trained by train_combined.py / train_multitask.py.
+# A single yolov8n-seg with 3 classes handles both tasks in one forward pass:
+#   Class 0 = foreground (person / tie / cup masks)
+#   Class 1 = open_hand  (raised open hand → triggers photo)
+#   Class 2 = hand       (any other hand → no trigger)
+combined_model_weights: yolov8n-seg.pt   # base weights
+combined_project: runs/combined
+combined_name: photobooth
+
+
 gesture_model_weights: yolov8n-pose.pt
 gesture_project: runs/gesture
 gesture_name: open_hand
@@ -51,8 +61,11 @@ extension_threshold: 0.02
 min_extended_fingers: 4
 
 # ----- Inference -----
+combined_weights: runs/combined/photobooth/weights/best.pt
+conf_seg: 0.5     # general detection confidence threshold
+conf_gest: 0.6    # minimum confidence for open_hand to trigger a photo capture
+camera_index: 0   # OpenCV camera index
+
+# Legacy per-model inference weights (kept for individual model training runs)
 seg_weights: runs/segment/foreground/weights/best.pt
 gesture_weights: runs/gesture/open_hand/weights/best.pt
-conf_seg: 0.5     # segmentation confidence threshold
-conf_gest: 0.6    # gesture detection confidence threshold
-camera_index: 0   # OpenCV camera index

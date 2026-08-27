@@ -4,14 +4,17 @@ A collection of YOLO-based models for a smart photobooth application.
 
 ## Overview
 
-The project trains two YOLOv8-nano models:
+The project trains a **single** YOLOv8-nano segmentation model that handles
+both background removal and gesture detection in **one forward pass**:
 
-| Model | Task | Output |
+| Class | Name | Meaning |
 |---|---|---|
-| `yolov8n-seg` | Foreground segmentation | Single mask: person + tie + cup/mug |
-| `yolov8n-pose` | Hand gesture detection | Class 0 = no gesture, Class 1 = open raised hand |
+| 0 | `foreground` | Person / tie / cup mask → background removal |
+| 1 | `open_hand` | Raised open hand → **triggers photo capture** |
+| 2 | `hand` | Any other visible hand → no trigger |
 
-A photo is captured automatically when the gesture model detects an **open raised hand**.
+Using a single model avoids running two separate inference passes, reducing
+compute load at runtime.
 
 ## Quick Start
 
@@ -24,7 +27,7 @@ pip install -r requirements.txt
 ### 2. Prepare the dataset
 
 Downloads COCO 2017 images + annotations and COCO-WholeBody hand keypoints,
-merges them, and converts everything to YOLO format.
+merges them, and converts everything to YOLO segmentation format.
 
 ```bash
 python scripts/prepare_dataset.py --config configs/training_config.yaml
@@ -36,7 +39,7 @@ Skip the download step if you already have the raw data:
 python scripts/prepare_dataset.py --skip-download
 ```
 
-### 3. Train both models
+### 3. Train the combined model
 
 ```bash
 # Default (batch=8, ~6 GB VRAM)
@@ -53,19 +56,11 @@ python scripts/train_combined.py \
     --skip-download
 ```
 
-Train a single model:
-
-```bash
-python scripts/train_segmentation.py --batch 8
-python scripts/train_gesture.py --batch 8
-```
-
 ### 4. Run live inference
 
 ```bash
 python scripts/infer.py \
-    --seg-weights runs/segment/foreground/weights/best.pt \
-    --gesture-weights runs/gesture/open_hand/weights/best.pt
+    --weights runs/combined/photobooth/weights/best.pt
 ```
 
 Press **q** to quit the window. Captured photos are saved to `./captures/`.
@@ -84,8 +79,8 @@ All parameters are in `configs/training_config.yaml`:
 | `annotation_source` | `both` | `coco2017`, `wholebody`, or `both` |
 | `raise_threshold` | `0.05` | Fraction of image height wrist must be above shoulder |
 | `min_extended_fingers` | `4` | Minimum fingers extended to classify as open hand |
-| `conf_seg` | `0.5` | Segmentation inference confidence threshold |
-| `conf_gest` | `0.6` | Gesture inference confidence threshold |
+| `conf_seg` | `0.5` | General detection confidence threshold |
+| `conf_gest` | `0.6` | Minimum confidence for open_hand to trigger a photo |
 
 ## Dataset
 
@@ -93,7 +88,9 @@ All parameters are in `configs/training_config.yaml`:
 - **COCO WholeBody** — extends COCO 2017 with 21-keypoint hand annotations
 
 Both datasets share the same image IDs and are merged automatically by
-`prepare_dataset.py`.
+`prepare_dataset.py`. Open-hand labels are derived from the WholeBody hand
+keypoints using a heuristic (wrist above shoulder + ≥4 fingers extended). The
+hand polygon is the convex hull of the 21 visible hand keypoints.
 
 ## Repository Structure
 
@@ -105,9 +102,11 @@ photobooth-model-zoo/
 │   └── coco.names             # COCO class names
 ├── scripts/
 │   ├── prepare_dataset.py     # download, merge, convert to YOLO format
-│   ├── train_segmentation.py  # train foreground segmentation model
-│   ├── train_gesture.py       # train gesture detection model
-│   ├── train_combined.py      # unified training orchestrator
+│   ├── train_multitask.py     # train single combined model (primary)
+│   ├── train_combined.py      # unified pipeline orchestrator
+│   ├── train_segmentation.py  # standalone foreground-only model training
+│   ├── train_gesture.py       # standalone gesture-only model training
 │   └── infer.py               # live inference + photo trigger
 └── requirements.txt
 ```
+

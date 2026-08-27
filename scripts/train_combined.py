@@ -3,19 +3,20 @@ train_combined.py
 =================
 Unified orchestrator that runs the full training pipeline:
   1. (Optionally) prepare the dataset
-  2. Train the foreground segmentation model
-  3. Train the gesture detection model
+  2. Train the single combined segmentation + gesture model
+
+The combined model is a YOLOv8n-seg with 3 classes:
+  0 = foreground  (person / tie / cup masks)
+  1 = open_hand   (raised open hand → triggers photo)
+  2 = hand        (any other visible hand → no trigger)
 
 Usage
 -----
-    # Prepare data + train both models
+    # Prepare data + train the combined model
     python scripts/train_combined.py
 
     # Skip data preparation (dataset already ready)
     python scripts/train_combined.py --skip-prepare
-
-    # Train only the segmentation model
-    python scripts/train_combined.py --skip-prepare --skip-gesture
 
     # Reduce batch for 6 GB VRAM
     python scripts/train_combined.py --batch 4
@@ -46,7 +47,7 @@ import yaml
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
-        description="Full training pipeline: data prep → segmentation → gesture"
+        description="Full training pipeline: data prep → combined seg+gesture model"
     )
     p.add_argument("--config", default="configs/training_config.yaml",
                    help="Path to training_config.yaml")
@@ -58,7 +59,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--annotation-source",
                    choices=["coco2017", "wholebody", "both"],
                    help="Override annotation_source from config")
-    # Shared training
+    # Training
     p.add_argument("--batch", type=int,
                    help="Batch size (reduce to 4–6 for 6 GB VRAM)")
     p.add_argument("--epochs", type=int, help="Number of training epochs")
@@ -66,17 +67,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--device",
                    help="Device: '' (auto), 'cpu', '0' (first GPU), 'cuda'")
     p.add_argument("--workers", type=int, help="DataLoader workers")
-    # Model selection
-    p.add_argument("--seg-weights", help="Override seg_model_weights from config")
-    p.add_argument("--gesture-weights",
-                   help="Override gesture_model_weights from config")
-    # Pipeline control
-    p.add_argument("--skip-segmentation", action="store_true",
-                   help="Skip segmentation model training")
-    p.add_argument("--skip-gesture", action="store_true",
-                   help="Skip gesture model training")
+    p.add_argument("--weights",
+                   help="Override combined_model_weights from config")
     p.add_argument("--resume", action="store_true",
-                   help="Resume both models from their last checkpoint")
+                   help="Resume training from the last checkpoint")
     return p.parse_args(argv)
 
 
@@ -109,7 +103,7 @@ def main(argv: list[str] | None = None) -> None:
 
     # ── Step 1: Dataset preparation ───────────────────────────────────────
     if not args.skip_prepare:
-        print("\n[1/3] Preparing dataset …")
+        print("\n[1/2] Preparing dataset …")
         from scripts.prepare_dataset import main as prepare_main
 
         prep_args: list[str] = ["--config", args.config]
@@ -119,47 +113,32 @@ def main(argv: list[str] | None = None) -> None:
             prep_args += ["--annotation-source", args.annotation_source]
         prepare_main(prep_args)
     else:
-        print("\n[1/3] Skipping dataset preparation (--skip-prepare)")
+        print("\n[1/2] Skipping dataset preparation (--skip-prepare)")
 
-    # ── Step 2: Segmentation model ─────────────────────────────────────────
-    if not args.skip_segmentation:
-        print("\n[2/3] Training segmentation model …")
-        from scripts.train_segmentation import main as seg_main
+    # ── Step 2: Combined model ────────────────────────────────────────────
+    print("\n[2/2] Training combined segmentation + gesture model …")
+    from scripts.train_multitask import main as multitask_main
 
-        seg_extra = []
-        if args.seg_weights:
-            seg_extra += ["--weights", args.seg_weights]
-        seg_main(_forward_args(args, seg_extra))
-    else:
-        print("\n[2/3] Skipping segmentation training (--skip-segmentation)")
-
-    # ── Step 3: Gesture model ─────────────────────────────────────────────
-    if not args.skip_gesture:
-        print("\n[3/3] Training gesture model …")
-        from scripts.train_gesture import main as gest_main
-
-        gest_extra = []
-        if args.gesture_weights:
-            gest_extra += ["--weights", args.gesture_weights]
-        gest_main(_forward_args(args, gest_extra))
-    else:
-        print("\n[3/3] Skipping gesture training (--skip-gesture)")
+    mt_extra = []
+    if args.weights:
+        mt_extra += ["--weights", args.weights]
+    multitask_main(_forward_args(args, mt_extra))
 
     # ── Summary ────────────────────────────────────────────────────────────
     with open(args.config) as f:
         cfg = yaml.safe_load(f)
 
-    seg_out = Path(cfg.get("seg_project", "runs/segment")) / cfg.get("seg_name", "foreground")
-    gest_out = Path(cfg.get("gesture_project", "runs/gesture")) / cfg.get("gesture_name", "open_hand")
+    model_out = (
+        Path(cfg.get("combined_project", "runs/combined"))
+        / cfg.get("combined_name", "photobooth")
+    )
 
     print("\n" + "=" * 60)
     print("Pipeline finished.")
-    if not args.skip_segmentation:
-        print(f"  Segmentation model : {seg_out}/weights/best.pt")
-    if not args.skip_gesture:
-        print(f"  Gesture model      : {gest_out}/weights/best.pt")
+    print(f"  Combined model : {model_out}/weights/best.pt")
     print("=" * 60)
 
 
 if __name__ == "__main__":
     main()
+

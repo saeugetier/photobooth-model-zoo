@@ -192,6 +192,41 @@ def _mask_to_polygon(binary: np.ndarray) -> list[float]:
     return largest.reshape(-1).tolist()
 
 
+def _hand_keypoints_to_polygon(
+    hand_kps: list[float],
+    img_w: int,
+    img_h: int,
+    visibility_threshold: float = 0.5,
+) -> list[float] | None:
+    """
+    Build a normalised polygon from 21 WholeBody hand keypoints by computing
+    the convex hull of all visible keypoints.  Returns None when fewer than 3
+    visible keypoints are available.
+    """
+    import cv2
+
+    pts = []
+    for i in range(21):
+        x = hand_kps[i * 3]
+        y = hand_kps[i * 3 + 1]
+        v = hand_kps[i * 3 + 2]
+        if v >= visibility_threshold and x > 0 and y > 0:
+            pts.append([int(x), int(y)])
+
+    if len(pts) < 3:
+        return None
+
+    pts_arr = np.array(pts, dtype=np.int32)
+    hull = cv2.convexHull(pts_arr)
+    flat = hull.reshape(-1).tolist()
+
+    normed: list[float] = []
+    for i in range(0, len(flat), 2):
+        normed.append(min(max(flat[i] / img_w, 0.0), 1.0))
+        normed.append(min(max(flat[i + 1] / img_h, 0.0), 1.0))
+    return normed
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Gesture heuristic (COCO-WholeBody hand keypoints)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -409,12 +444,128 @@ def _convert_split(
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Dataset YAML writers
+# Combined single-model per-split conversion
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Class IDs used in the combined dataset
+_CLS_FOREGROUND = 0  # person / tie / cup → background removal mask
+_CLS_OPEN_HAND = 1   # raised open hand   → photo trigger
+_CLS_HAND = 2        # any other hand      → no trigger
+
+
+def _convert_split_combined(
+    split: str,
+    coco_ann_path: Path,
+    wb_ann_path: Path | None,
+    src_img_dir: Path,
+    out_dir: Path,
+    foreground_ids: set[int],
+    raise_thr: float,
+    ext_thr: float,
+    min_ext: int,
+) -> None:
+    """
+    Write a single combined YOLO-segmentation label file per image that
+    encodes ALL three classes:
+
+    Class 0 (foreground) – polygon mask from COCO instance segmentation
+                           for person / tie / cup instances.
+    Class 1 (open_hand)  – convex-hull polygon of raised-open-hand keypoints
+                           from COCO-WholeBody.
+    Class 2 (hand)       – convex-hull polygon of any other visible hand
+                           from COCO-WholeBody.
+
+    Images are copied once into <out_dir>/combined/images/<split>/.
+    Labels are written to <out_dir>/combined/labels/<split>/.
+    """
+    coco_ann = _load_json(coco_ann_path)
+    wb_ann = _load_json(wb_ann_path) if wb_ann_path else None
+
+    img_meta: dict[int, dict] = {img["id"]: img for img in coco_ann["images"]}
+
+    seg_by_img: dict[int, list[dict]] = {}
+    for ann in coco_ann["annotations"]:
+        if ann.get("category_id") in foreground_ids and ann.get("segmentation"):
+            seg_by_img.setdefault(ann["image_id"], []).append(ann)
+
+    wb_by_img: dict[int, list[dict]] = {}
+    if wb_ann:
+        for ann in wb_ann["annotations"]:
+            wb_by_img.setdefault(ann["image_id"], []).append(ann)
+
+    combined_root = out_dir / "combined"
+    out_img_dir = combined_root / "images" / split
+    out_lbl_dir = combined_root / "labels" / split
+    for d in (out_img_dir, out_lbl_dir):
+        d.mkdir(parents=True, exist_ok=True)
+
+    image_ids = set(seg_by_img.keys()) | set(wb_by_img.keys())
+    skipped = 0
+
+    for img_id in tqdm(image_ids, desc=f"  {split} (combined)", unit="img"):
+        meta = img_meta.get(img_id)
+        if meta is None:
+            skipped += 1
+            continue
+
+        img_w, img_h = meta["width"], meta["height"]
+        file_name = meta["file_name"]
+        src_path = src_img_dir / file_name
+        if not src_path.exists():
+            skipped += 1
+            continue
+
+        stem = Path(file_name).stem
+        dst_img = out_img_dir / Path(file_name).name
+        if not dst_img.exists():
+            shutil.copy2(src_path, dst_img)
+
+        label_lines: list[str] = []
+
+        # ── Foreground masks (class 0) ──────────────────────────────────
+        for ann in seg_by_img.get(img_id, []):
+            poly = _segmentation_to_polygon(ann["segmentation"], img_w, img_h)
+            if poly is None:
+                continue
+            coords = " ".join(f"{v:.6f}" for v in poly)
+            label_lines.append(f"{_CLS_FOREGROUND} {coords}")
+
+        # ── Hand masks (class 1 = open_hand, class 2 = hand) ───────────
+        for ann in wb_by_img.get(img_id, []):
+            body_kps = ann.get("keypoints", [])
+            left_hand = ann.get("lefthand_kpts", [])
+            right_hand = ann.get("righthand_kpts", [])
+
+            if len(body_kps) != 51:
+                continue
+
+            for side, hand_kps in (("left", left_hand), ("right", right_hand)):
+                if len(hand_kps) != 63:
+                    continue
+
+                poly = _hand_keypoints_to_polygon(hand_kps, img_w, img_h)
+                if poly is None:
+                    continue
+
+                is_open = _is_open_raised_hand(
+                    body_kps, hand_kps, side, img_h, raise_thr, ext_thr, min_ext
+                )
+                cls_id = _CLS_OPEN_HAND if is_open else _CLS_HAND
+                coords = " ".join(f"{v:.6f}" for v in poly)
+                label_lines.append(f"{cls_id} {coords}")
+
+        if label_lines:
+            (out_lbl_dir / f"{stem}.txt").write_text("\n".join(label_lines))
+
+    if skipped:
+        print(f"  Warning: {skipped} images were skipped (missing file / metadata)")
+
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _write_dataset_yamls(out_dir: Path) -> None:
     seg_root = (out_dir / "seg").resolve()
     gest_root = (out_dir / "gesture").resolve()
+    combined_root = (out_dir / "combined").resolve()
 
     seg_yaml = {
         "path": str(seg_root),
@@ -437,6 +588,20 @@ def _write_dataset_yamls(out_dir: Path) -> None:
     }
     with open(out_dir / "dataset_gesture.yaml", "w") as f:
         yaml.dump(gest_yaml, f, default_flow_style=False)
+
+    # Combined single-model dataset: 3 classes in one segmentation model.
+    # Class 0 = foreground (person/tie/cup masks)
+    # Class 1 = open_hand  (raised open-hand convex-hull mask → triggers photo)
+    # Class 2 = hand       (any other hand → no trigger)
+    combined_yaml = {
+        "path": str(combined_root),
+        "train": "images/train",
+        "val": "images/val",
+        "nc": 3,
+        "names": ["foreground", "open_hand", "hand"],
+    }
+    with open(out_dir / "dataset_combined.yaml", "w") as f:
+        yaml.dump(combined_yaml, f, default_flow_style=False)
 
     print(f"\nDataset YAMLs written to {out_dir}")
 
@@ -522,6 +687,19 @@ def main(argv: list[str] | None = None) -> None:
             ext_thr=ext_thr,
             min_ext=min_ext,
             annotation_source=annotation_source,
+        )
+
+        # Also build the combined single-model dataset
+        _convert_split_combined(
+            split=split,
+            coco_ann_path=coco_ann_path,
+            wb_ann_path=wb_ann_path,
+            src_img_dir=src_img_dir,
+            out_dir=out_dir,
+            foreground_ids=foreground_ids,
+            raise_thr=raise_thr,
+            ext_thr=ext_thr,
+            min_ext=min_ext,
         )
 
     _write_dataset_yamls(out_dir)
