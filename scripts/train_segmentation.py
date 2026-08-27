@@ -51,11 +51,11 @@ def main(argv: list[str] | None = None) -> None:
     weights = args.weights or cfg.get("seg_model_weights", "yolov8n-seg.pt")
     data_dir = Path(cfg.get("data_dir", "./data/coco_merged"))
     data_yaml = args.data or str(data_dir / "dataset_seg.yaml")
-    batch = args.batch or cfg.get("batch", 8)
-    epochs = args.epochs or cfg.get("epochs", 100)
-    imgsz = args.imgsz or cfg.get("imgsz", 640)
+    batch = args.batch if args.batch is not None else cfg.get("batch", 8)
+    epochs = args.epochs if args.epochs is not None else cfg.get("epochs", 100)
+    imgsz = args.imgsz if args.imgsz is not None else cfg.get("imgsz", 640)
     device = args.device if args.device is not None else cfg.get("device", "")
-    workers = args.workers or cfg.get("workers", 8)
+    workers = args.workers if args.workers is not None else cfg.get("workers", 8)
     project = cfg.get("seg_project", "runs/segment")
     name = cfg.get("seg_name", "foreground")
     patience = args.patience if args.patience is not None else cfg.get("patience", 50)
@@ -129,14 +129,16 @@ def main(argv: list[str] | None = None) -> None:
             sys.exit(1)
         resume_model = YOLO(str(last_ckpt))
         resume_model.train(resume=True)
+        val_model = resume_model
     else:
         results = model.train(**train_kwargs)
         print("\nTraining complete.")
         print(f"Best model saved to: {results.save_dir}/weights/best.pt")
+        val_model = model
 
     # Quick validation pass
     print("\nRunning validation …")
-    val_results = model.val(data=data_yaml, imgsz=imgsz, batch=batch, device=device)
+    val_results = val_model.val(data=data_yaml, imgsz=imgsz, batch=batch, device=device)
     print(f"Validation mAP50-95 (mask): {val_results.seg.map:.4f}")
 
 

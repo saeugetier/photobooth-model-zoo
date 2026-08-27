@@ -324,14 +324,17 @@ def _convert_split(
     img_meta: dict[int, dict] = {img["id"]: img for img in coco_ann["images"]}
 
     # segmentation annotations keyed by image_id
+    # Only populated when the annotation_source includes COCO 2017 instance data.
     seg_by_img: dict[int, list[dict]] = {}
-    for ann in coco_ann["annotations"]:
-        if ann.get("category_id") in foreground_ids and ann.get("segmentation"):
-            seg_by_img.setdefault(ann["image_id"], []).append(ann)
+    if annotation_source in ("coco2017", "both"):
+        for ann in coco_ann["annotations"]:
+            if ann.get("category_id") in foreground_ids and ann.get("segmentation"):
+                seg_by_img.setdefault(ann["image_id"], []).append(ann)
 
     # WholeBody annotations keyed by image_id
+    # Only populated when the annotation_source includes WholeBody data.
     wb_by_img: dict[int, list[dict]] = {}
-    if wb_ann:
+    if wb_ann and annotation_source in ("wholebody", "both"):
         for ann in wb_ann["annotations"]:
             wb_by_img.setdefault(ann["image_id"], []).append(ann)
 
