@@ -30,8 +30,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
-import os
 import shutil
 import sys
 import urllib.request
@@ -47,9 +45,9 @@ from tqdm import tqdm
 # COCO 2017 download URLs
 # ─────────────────────────────────────────────────────────────────────────────
 COCO_URLS = {
-    "train_images": "http://images.cocodataset.org/zips/train2017.zip",
-    "val_images": "http://images.cocodataset.org/zips/val2017.zip",
-    "annotations": "http://images.cocodataset.org/annotations/annotations_trainval2017.zip",
+    "train_images": "https://images.cocodataset.org/zips/train2017.zip",
+    "val_images": "https://images.cocodataset.org/zips/val2017.zip",
+    "annotations": "https://images.cocodataset.org/annotations/annotations_trainval2017.zip",
 }
 
 WHOLEBODY_URLS = {
@@ -87,7 +85,14 @@ def _extract_zip(zip_path: Path, dest_dir: Path) -> None:
     import zipfile
 
     print(f"  Extracting {zip_path.name} …")
+    dest_dir = dest_dir.resolve()
     with zipfile.ZipFile(zip_path) as zf:
+        for member in zf.infolist():
+            member_path = (dest_dir / member.filename).resolve()
+            if dest_dir not in member_path.parents and member_path != dest_dir:
+                raise ValueError(
+                    f"Refusing to extract unsafe zip entry: {member.filename!r}"
+                )
         zf.extractall(dest_dir)
 
 
@@ -131,6 +136,11 @@ def _load_json(path: Path) -> dict[str, Any]:
     print(f"  Loading {path.name} …")
     with open(path) as f:
         return json.load(f)
+
+
+def _remove_if_exists(path: Path) -> None:
+    if path.exists():
+        path.unlink()
 
 
 def _polygon_area(xs: list[float], ys: list[float]) -> float:
@@ -345,14 +355,12 @@ def _convert_split(
     seg_root = out_dir / "seg"
     gest_root = out_dir / "gesture"
 
-    out_img_dir = out_dir / "images" / split          # shared image symlink dir
     out_seg_img_dir = seg_root / "images" / split
     out_seg_dir = seg_root / "labels" / split
     out_gest_img_dir = gest_root / "images" / split
     out_gest_dir = gest_root / "labels" / split
 
-    for d in (out_img_dir, out_seg_img_dir, out_seg_dir,
-              out_gest_img_dir, out_gest_dir):
+    for d in (out_seg_img_dir, out_seg_dir, out_gest_img_dir, out_gest_dir):
         d.mkdir(parents=True, exist_ok=True)
 
     image_ids = set(seg_by_img.keys()) | set(wb_by_img.keys())
@@ -389,8 +397,11 @@ def _convert_split(
             coords = " ".join(f"{v:.6f}" for v in poly)
             seg_lines.append(f"0 {coords}")
 
+        seg_label_path = out_seg_dir / f"{stem}.txt"
         if seg_lines:
-            (out_seg_dir / f"{stem}.txt").write_text("\n".join(seg_lines))
+            seg_label_path.write_text("\n".join(seg_lines))
+        else:
+            _remove_if_exists(seg_label_path)
 
         # ── Gesture labels ────────────────────────────────────────────────
         gest_lines: list[str] = []
@@ -439,8 +450,11 @@ def _convert_split(
                     f"{gesture_cls} {cx:.6f} {cy:.6f} {bw:.6f} {bh:.6f} {kp_str}"
                 )
 
+        gest_label_path = out_gest_dir / f"{stem}.txt"
         if gest_lines:
-            (out_gest_dir / f"{stem}.txt").write_text("\n".join(gest_lines))
+            gest_label_path.write_text("\n".join(gest_lines))
+        else:
+            _remove_if_exists(gest_label_path)
 
     if skipped:
         print(f"  Warning: {skipped} images were skipped (missing file / metadata)")
@@ -557,8 +571,11 @@ def _convert_split_combined(
                 coords = " ".join(f"{v:.6f}" for v in poly)
                 label_lines.append(f"{cls_id} {coords}")
 
+        label_path = out_lbl_dir / f"{stem}.txt"
         if label_lines:
-            (out_lbl_dir / f"{stem}.txt").write_text("\n".join(label_lines))
+            label_path.write_text("\n".join(label_lines))
+        else:
+            _remove_if_exists(label_path)
 
     if skipped:
         print(f"  Warning: {skipped} images were skipped (missing file / metadata)")
@@ -666,6 +683,14 @@ def main(argv: list[str] | None = None) -> None:
             coco_ann_path = wb_dir / f"coco_wholebody_{split}_v1.0.json"
             if not args.skip_download:
                 _ensure_wholebody_annotations(wb_dir, split)
+
+        if not coco_ann_path.exists():
+            print(
+                f"  ERROR: annotation file not found at '{coco_ann_path}'. "
+                "Either download it first or provide the correct --coco-dir/--wholebody-dir.",
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
 
         # ── WholeBody annotations ─────────────────────────────────────────
         if annotation_source in ("wholebody", "both"):

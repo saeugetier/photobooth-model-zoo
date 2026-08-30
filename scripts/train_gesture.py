@@ -126,7 +126,7 @@ def main(argv: list[str] | None = None) -> None:
             )
             sys.exit(1)
         resume_model = YOLO(str(last_ckpt))
-        resume_model.train(resume=True)
+        resume_model.train(resume=True, **train_kwargs)
         val_model = resume_model
     else:
         results = model.train(**train_kwargs)
