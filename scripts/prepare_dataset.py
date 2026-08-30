@@ -51,8 +51,10 @@ COCO_URLS = {
 }
 
 WHOLEBODY_URLS = {
+    # Prefer stable mirrors or direct download URLs. The legacy Google Drive URL
+    # included one-time query params that can expire and break dataset prep.
     "train": "https://huggingface.co/hngan/cocowholebody/resolve/main/coco_wholebody_train_v1.0.json?download=true",
-    "val": "https://drive.usercontent.google.com/download?id=1N6VgwKnj8DeyGXCvp1eYgNbRmw6jdfrb&export=download&authuser=0&confirm=t&uuid=424e5f3c-34ac-4edf-a729-4fd8c0743194&at=AFYLz4MNAZdJgDXhL1h705inZUzn%3A1787726818311",
+    "val": "https://drive.google.com/uc?export=download&id=1N6VgwKnj8DeyGXCvp1eYgNbRmw6jdfrb",
 }
 
 # COCO category IDs that are merged into the single foreground class.
@@ -118,13 +120,14 @@ def _ensure_coco_annotations(coco_dir: Path, split: str) -> Path:
     return ann_file
 
 
-def _ensure_wholebody_annotations(wb_dir: Path, split: str) -> Path:
+def _ensure_wholebody_annotations(wb_dir: Path, split: str, *, urls: dict[str, str] | None = None) -> Path:
     """Return path to COCO-WholeBody annotation file."""
     ann_file = wb_dir / f"coco_wholebody_{split}_v1.0.json"
     if ann_file.exists():
         return ann_file
     wb_dir.mkdir(parents=True, exist_ok=True)
-    _download(WHOLEBODY_URLS[split], ann_file)
+    url_map = urls or WHOLEBODY_URLS
+    _download(url_map[split], ann_file)
     return ann_file
 
 
@@ -657,6 +660,10 @@ def main(argv: list[str] | None = None) -> None:
     out_dir = Path(args.data_dir or cfg["data_dir"])
     annotation_source = args.annotation_source or cfg.get("annotation_source", "both")
     foreground_ids = set(cfg.get("foreground_coco_ids", list(DEFAULT_FOREGROUND_IDS)))
+    wholebody_urls = {
+        "train": cfg.get("wholebody_train_url", WHOLEBODY_URLS["train"]),
+        "val": cfg.get("wholebody_val_url", WHOLEBODY_URLS["val"]),
+    }
     raise_thr = float(cfg.get("raise_threshold", 0.05))
     ext_thr = float(cfg.get("extension_threshold", 0.02))
     min_ext = int(cfg.get("min_extended_fingers", 4))
@@ -682,7 +689,7 @@ def main(argv: list[str] | None = None) -> None:
             # Use WholeBody file which also has COCO-compatible instance annotations
             coco_ann_path = wb_dir / f"coco_wholebody_{split}_v1.0.json"
             if not args.skip_download:
-                _ensure_wholebody_annotations(wb_dir, split)
+                _ensure_wholebody_annotations(wb_dir, split, urls=wholebody_urls)
 
         if not coco_ann_path.exists():
             print(
@@ -695,7 +702,7 @@ def main(argv: list[str] | None = None) -> None:
         # ── WholeBody annotations ─────────────────────────────────────────
         if annotation_source in ("wholebody", "both"):
             if not args.skip_download:
-                wb_ann_path = _ensure_wholebody_annotations(wb_dir, split)
+                wb_ann_path = _ensure_wholebody_annotations(wb_dir, split, urls=wholebody_urls)
             else:
                 wb_ann_path = wb_dir / f"coco_wholebody_{split}_v1.0.json"
             if not wb_ann_path.exists():

@@ -6,6 +6,8 @@
 data_dir: ./data/coco_merged          # root directory for the prepared dataset
 coco_dir: ./data/coco                 # raw COCO download directory
 coco_wholebody_dir: ./data/wholebody  # raw COCO-WholeBody annotation directory
+wholebody_train_url: https://huggingface.co/hngan/cocowholebody/resolve/main/coco_wholebody_train_v1.0.json?download=true
+wholebody_val_url: https://drive.google.com/uc?export=download&id=1N6VgwKnj8DeyGXCvp1eYgNbRmw6jdfrb
 
 # Which annotation sources to use: "coco2017", "wholebody", or "both"
 annotation_source: both
