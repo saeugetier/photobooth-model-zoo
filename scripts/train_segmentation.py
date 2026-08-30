@@ -1,7 +1,7 @@
 """
 train_segmentation.py
 ======================
-Train a YOLOv8-nano segmentation model that produces a single foreground mask
+Train a YOLO11-nano segmentation model that produces a single foreground mask
 (merging: person, tie, cup/mug → class 0 "foreground").
 
 Usage
@@ -24,7 +24,7 @@ import yaml
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
-        description="Train YOLOv8n-seg for foreground segmentation"
+        description="Train YOLO11n-seg for foreground segmentation"
     )
     p.add_argument("--config", default="configs/training_config.yaml",
                    help="Path to training_config.yaml")
@@ -48,7 +48,7 @@ def main(argv: list[str] | None = None) -> None:
         cfg = yaml.safe_load(f)
 
     # Resolve parameters (CLI overrides config)
-    weights = args.weights or cfg.get("seg_model_weights", "yolov8n-seg.pt")
+    weights = args.weights or cfg.get("seg_model_weights", "yolo11n-seg.pt")
     data_dir = Path(cfg.get("data_dir", "./data/coco_merged"))
     data_yaml = args.data or str(data_dir / "dataset_seg.yaml")
     batch = args.batch if args.batch is not None else cfg.get("batch", 8)

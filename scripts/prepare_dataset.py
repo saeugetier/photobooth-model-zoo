@@ -3,7 +3,7 @@ prepare_dataset.py
 ==================
 Downloads COCO 2017 and/or COCO-WholeBody annotations, merges them, and
 converts the result into the YOLO segmentation format expected by
-Ultralytics YOLOv8.
+Ultralytics YOLO11.
 
 Output layout
 ─────────────

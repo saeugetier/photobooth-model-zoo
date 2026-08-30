@@ -4,7 +4,7 @@ A collection of YOLO-based models for a smart photobooth application.
 
 ## Overview
 
-The project trains a **single** YOLOv8-nano segmentation model that handles
+The project trains a **single** YOLO11-nano segmentation model that handles
 both background removal and gesture detection in **one forward pass**:
 
 | Class | Name | Meaning |
@@ -41,12 +41,19 @@ python scripts/prepare_dataset.py --skip-download
 
 ### 3. Train the combined model
 
+**`train_combined.py` is the primary entry point.** It runs dataset
+preparation (optional) and then calls `train_multitask.py` internally to
+train the single combined YOLO11n-seg model.
+
 ```bash
 # Default (batch=8, ~6 GB VRAM)
 python scripts/train_combined.py
 
 # Reduce batch for GPUs with ≤6 GB VRAM
 python scripts/train_combined.py --batch 4
+
+# Skip dataset download if already present
+python scripts/train_combined.py --skip-download
 
 # Full example
 python scripts/train_combined.py \
@@ -55,6 +62,10 @@ python scripts/train_combined.py \
     --device cuda \
     --skip-download
 ```
+
+> **Note:** `train_multitask.py` can also be run directly if the dataset is
+> already prepared and you only want to (re-)train the model without touching
+> the data pipeline.
 
 ### 4. Run live inference
 
@@ -102,11 +113,10 @@ photobooth-model-zoo/
 │   └── coco.names             # COCO class names
 ├── scripts/
 │   ├── prepare_dataset.py     # download, merge, convert to YOLO format
-│   ├── train_multitask.py     # train single combined model (primary)
-│   ├── train_combined.py      # unified pipeline orchestrator
-│   ├── train_segmentation.py  # standalone foreground-only model training
-│   ├── train_gesture.py       # standalone gesture-only model training
+│   ├── train_combined.py      # ← PRIMARY entry point: data prep + model training
+│   ├── train_multitask.py     # train single combined model (called by train_combined.py)
+│   ├── train_segmentation.py  # standalone foreground-only model (optional)
+│   ├── train_gesture.py       # standalone gesture-only model (optional)
 │   └── infer.py               # live inference + photo trigger
 └── requirements.txt
 ```
-

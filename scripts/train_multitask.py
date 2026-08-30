@@ -1,7 +1,7 @@
 """
 train_multitask.py
 ==================
-Train a single YOLOv8-nano segmentation model that handles both tasks in
+Train a single YOLO11-nano segmentation model that handles both tasks in
 one forward pass:
 
   Class 0 – foreground  : person / tie / cup instance masks
@@ -14,6 +14,9 @@ one forward pass:
 By encoding gesture detection as an extra segmentation class the backbone
 and neck are shared, eliminating the overhead of running two separate
 inference passes at runtime.
+
+This script is called internally by train_combined.py.  Run train_combined.py
+as the primary entry point; use this script only for standalone training.
 
 Usage
 -----
@@ -44,7 +47,7 @@ import yaml
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
-        description="Train a single YOLOv8n-seg model for segmentation + gesture"
+        description="Train a single YOLO11n-seg model for segmentation + gesture"
     )
     p.add_argument("--config", default="configs/training_config.yaml",
                    help="Path to training_config.yaml")
@@ -72,7 +75,7 @@ def main(argv: list[str] | None = None) -> None:
     with open(args.config) as f:
         cfg = yaml.safe_load(f)
 
-    weights = args.weights or cfg.get("combined_model_weights", "yolov8n-seg.pt")
+    weights = args.weights or cfg.get("combined_model_weights", "yolo11n-seg.pt")
     data_dir = Path(cfg.get("data_dir", "./data/coco_merged"))
     data_yaml = args.data or str(data_dir / "dataset_combined.yaml")
     batch = args.batch if args.batch is not None else cfg.get("batch", 8)
@@ -103,7 +106,7 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(1)
 
     print("=" * 60)
-    print("Combined Segmentation + Gesture Training (single model)")
+    print("Combined Segmentation + Gesture Training (single YOLO11n-seg model)")
     print("=" * 60)
     print(f"  weights  : {weights}")
     print(f"  data     : {data_yaml}")

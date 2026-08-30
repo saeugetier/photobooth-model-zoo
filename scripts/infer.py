@@ -1,7 +1,7 @@
 """
 infer.py
 ========
-Real-time inference using the single combined YOLOv8n-seg model.
+Real-time inference using the single combined YOLO11n-seg model.
 
 The model detects three classes in one forward pass:
   Class 0 – foreground  : overlaid as a green mask on the camera feed

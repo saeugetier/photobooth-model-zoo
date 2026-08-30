@@ -5,7 +5,7 @@ Unified orchestrator that runs the full training pipeline:
   1. (Optionally) prepare the dataset
   2. Train the single combined segmentation + gesture model
 
-The combined model is a YOLOv8n-seg with 3 classes:
+The combined model is a YOLO11n-seg with 3 classes:
   0 = foreground  (person / tie / cup masks)
   1 = open_hand   (raised open hand → triggers photo)
   2 = hand        (any other visible hand → no trigger)

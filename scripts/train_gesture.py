@@ -1,7 +1,7 @@
 """
 train_gesture.py
 ================
-Train a YOLOv8-nano pose model to detect hand gestures.
+Train a YOLO11-nano pose model to detect hand gestures.
 
 The model is trained on COCO-WholeBody hand keypoints (21 kpts per hand).
 Two classes are recognised:
@@ -29,7 +29,7 @@ import yaml
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
-        description="Train YOLOv8n-pose for open-hand gesture detection"
+        description="Train YOLO11n-pose for open-hand gesture detection"
     )
     p.add_argument("--config", default="configs/training_config.yaml",
                    help="Path to training_config.yaml")
@@ -52,7 +52,7 @@ def main(argv: list[str] | None = None) -> None:
     with open(args.config) as f:
         cfg = yaml.safe_load(f)
 
-    weights = args.weights or cfg.get("gesture_model_weights", "yolov8n-pose.pt")
+    weights = args.weights or cfg.get("gesture_model_weights", "yolo11n-pose.pt")
     data_dir = Path(cfg.get("data_dir", "./data/coco_merged"))
     data_yaml = args.data or str(data_dir / "dataset_gesture.yaml")
     batch = args.batch if args.batch is not None else cfg.get("batch", 8)

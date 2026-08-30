@@ -22,7 +22,7 @@ patience: 50      # early-stopping patience (0 = disabled)
 seed: 42
 
 # ----- Segmentation model -----
-seg_model_weights: yolov8n-seg.pt     # base weights; use a local path to resume
+seg_model_weights: yolo11n-seg.pt     # base weights; use a local path to resume
 seg_project: runs/segment
 seg_name: foreground
 seg_classes: 1                        # always 1 – we merge everything into "foreground"
@@ -35,16 +35,16 @@ foreground_coco_ids: [1, 27, 47]
 
 # ----- Combined single-model (segmentation + gesture) -----
 # This is the primary model trained by train_combined.py / train_multitask.py.
-# A single yolov8n-seg with 3 classes handles both tasks in one forward pass:
+# A single yolo11n-seg with 3 classes handles both tasks in one forward pass:
 #   Class 0 = foreground (person / tie / cup masks)
 #   Class 1 = open_hand  (raised open hand → triggers photo)
 #   Class 2 = hand       (any other hand → no trigger)
-combined_model_weights: yolov8n-seg.pt   # base weights
+combined_model_weights: yolo11n-seg.pt   # base weights
 combined_project: runs/combined
 combined_name: photobooth
 
 
-gesture_model_weights: yolov8n-pose.pt
+gesture_model_weights: yolo11n-pose.pt
 gesture_project: runs/gesture
 gesture_name: open_hand
 
